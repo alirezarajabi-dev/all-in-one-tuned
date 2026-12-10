@@ -490,7 +490,7 @@ def menu(lang):
 
 
 async def send_welcome(chat, lang):
-    text = T[lang]["welcome"] + T[lang]["sign"]
+    text = T[lang]["welcome"] + "\n\n🎛 <b>AIO Tuned</b> · <a href=\"https://alirezarajabi.com\">alirezarajabi.com</a>"
     if WELCOME_IMG.exists():
         with open(WELCOME_IMG, "rb") as h:
             await chat.send_photo(h, caption=text, parse_mode="HTML", reply_markup=menu(lang))
