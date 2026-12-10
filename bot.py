@@ -65,7 +65,7 @@ PLATFORMS = [
 
 T = {
     "en": {
-        "sign": "\n\n🎛 <b>All in One Tuned</b> · The Tuned Series by Alireza Rajabi",
+        "sign": "\n\n🎛 <b>All in One Tuned</b> · The Tuned Series by Alireza Rajabi\n🌐 alirezarajabi.com",
         "wait": ["🛠 Tightening the bolts...", "🎣 Line is in the water, it's coming...",
                  "🚚 Your file is on the truck...", "🍳 Almost cooked, hang on...",
                  "🎛 Tuning it up...", "🐢 Their internet is slow, but it's coming..."],
@@ -93,7 +93,7 @@ T = {
         "ok_video": "🎬 OK, video!", "ok_audio": "🎧 OK, audio only!",
     },
     "fa": {
-        "sign": "\n\n🎛 <b>All in One Tuned</b> · از سری Tuned علیرضا رجبی",
+        "sign": "\n\n🎛 <b>All in One Tuned</b> · از سری Tuned علیرضا رجبی\n🌐 alirezarajabi.com",
         "wait": ["🛠 دارم آچارکشیش می‌کنم...", "🎣 قلاب رو انداختم، داره میاد...",
                  "🚚 فایل سوار وانت شد، تو راهه...", "🍳 داره جا میفته، یه کم صبر...",
                  "🎛 دارم تیونش می‌کنم...", "🐢 اینترنت اون ور کنده، ولی میاد..."],
