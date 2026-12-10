@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import tempfile
 import uuid
+from html import escape as html_escape
 from pathlib import Path
 
 import yt_dlp
@@ -53,6 +54,7 @@ IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
 log = logging.getLogger("bot")
 slots = asyncio.Semaphore(MAX_PARALLEL)
+last_error: dict[str, str] = {}
 HERE = Path(__file__).parent
 WELCOME_IMG = HERE / "welcome.png"
 
@@ -264,12 +266,12 @@ def spotify_tracks(url: str) -> list[str]:
 def search_audio(query: str, folder: Path) -> bool:
     """Find the song by name and save it as MP3. Tries YouTube first, then SoundCloud."""
     safe = re.sub(r'[\\/:*?"<>|]', "", query)[:90]
-    for prefix in ("ytsearch1:", "scsearch1:"):
+    for prefix in ("scsearch1:", "ytsearch1:"):
         opts = {
             "outtmpl": str(folder / (safe + ".%(ext)s")),
             "format": "bestaudio/best",
             "quiet": True, "no_warnings": True, "noplaylist": True,
-            "socket_timeout": 30,
+            "socket_timeout": 20, "retries": 1, "extractor_retries": 1,
             "postprocessors": [
                 {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"},
                 {"key": "FFmpegMetadata"},
@@ -283,6 +285,7 @@ def search_audio(query: str, folder: Path) -> bool:
                 ydl.download([prefix + query + " audio"])
         except Exception as e:
             log.info("search %s failed for %s: %s", prefix, query, e)
+            last_error[str(folder)] = str(e)
         if len(collect_files(folder)) > before:
             return True
     return False
@@ -293,7 +296,10 @@ def spotify_download(url: str, folder: Path) -> list[Path]:
         names = spotify_tracks(url)
     except Exception as e:
         log.info("spotify read failed: %s", e)
+        last_error[str(folder)] = "Spotify page: " + str(e)
         names = []
+    if not names and str(folder) not in last_error:
+        last_error[str(folder)] = "Spotify page: no song names found"
     log.info("spotify tracks: %s", names)
     for name in names:
         search_audio(name, folder)
@@ -309,6 +315,7 @@ def download(url: str, folder: Path, mode: str) -> list[Path]:
             return files
     except Exception as e:
         log.info("yt-dlp failed for %s: %s", url, e)
+        last_error[str(folder)] = str(e)
     return gallery_download(url, folder)
 
 
@@ -415,7 +422,8 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
                 return
             ticker.cancel()
             if not files:
-                await status.edit_text(t["fail"])
+                why = re.sub(r"\x1b\[[0-9;]*m", "", last_error.pop(str(folder), ""))[:180]
+                await status.edit_text(t["fail"] + (f"\n\n<code>{html_escape(why)}</code>" if why else ""), parse_mode="HTML")
                 return
             await status.edit_text(t["got"].format(k=len(files)))
             sent = await send_files(update, files, lang)
