@@ -83,7 +83,7 @@ PLATFORMS = [
 
 T = {
     "en": {
-        "sign": "\n\n🎛 <b>AIO Tuned</b> · alirezarajabi.com",
+        "sign": "\n\n📥 Downloaded with @AllInOneTunedBot\n🌐 <a href=\"https://alirezarajabi.com\">alirezarajabi.com</a>",
         "wait": ["🛠 Tightening the bolts...", "📡 Got the signal, it's on the way...",
                  "🚚 Your file is on the truck...", "🍳 Almost cooked, hang on...",
                  "🎛 Tuning it up...", "🐢 Their internet is slow, but it's coming..."],
@@ -121,7 +121,7 @@ T = {
         "ok_video": "🎬 OK, video!", "ok_audio": "🎧 OK, audio only!",
     },
     "fa": {
-        "sign": "\n\n🎛 <b>AIO Tuned</b> · alirezarajabi.com",
+        "sign": "\n\n📥 دانلود شده با @AllInOneTunedBot\n🌐 <a href=\"https://alirezarajabi.com\">alirezarajabi.com</a>",
         "wait": ["🛠 دارم آچارکشیش می‌کنم...", "📡 سیگنالش رو گرفتم، تو راهه...",
                  "🚚 فایل سوار وانت شد، تو راهه...", "🍳 داره جا میفته، یه کم صبر...",
                  "🎛 دارم تیونش می‌کنم...", "🐢 اینترنت اون ور کنده، ولی می‌رسه..."],
