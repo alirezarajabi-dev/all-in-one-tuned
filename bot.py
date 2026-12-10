@@ -36,6 +36,13 @@ load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 ALLOWED_USERS = {int(x) for x in os.getenv("ALLOWED_USERS", "").replace(" ", "").split(",") if x}
 COOKIES_FILE = os.getenv("COOKIES_FILE", "")
+# Secret files are read-only, and yt-dlp wants to update cookies, so work on a copy.
+if COOKIES_FILE and Path(COOKIES_FILE).exists():
+    try:
+        shutil.copy(COOKIES_FILE, "/tmp/cookies.txt")
+        COOKIES_FILE = "/tmp/cookies.txt"
+    except Exception:
+        pass
 LOCAL_API_URL = os.getenv("LOCAL_API_URL", "")  # e.g. http://localhost:8081/bot
 OWNER_ID = int(os.getenv("OWNER_ID", "0") or 0)
 MAX_PARALLEL = int(os.getenv("MAX_PARALLEL", "2"))
