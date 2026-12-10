@@ -83,11 +83,18 @@ T = {
         "busy": "✋ I'm still working on your last links. Send this one again when they're done.",
         "welcome": ("Hey there 👋\n\nI'm <b>All in One Tuned</b>.\nDrop any link here and get the file 🎁\n\n"
                     "▶️ YouTube  📸 Instagram  🎵 TikTok\n💚 Spotify  ✖️ X  📌 Pinterest\n"
-                    "📘 Facebook  ☁️ SoundCloud  👽 Reddit\nand 1800+ more sites 🌍"),
+                    "📘 Facebook  ☁️ SoundCloud  👽 Reddit\nand 1800+ more sites 🌍\n\n"
+                    "📦 Up to 50 MB · public posts only · /help"),
         "help": ("📖 <b>Quick guide</b>\n\n1️⃣ Copy a link\n2️⃣ Paste it here\n"
                  "3️⃣ Pick 🎬 Video or 🎧 Audio only\n4️⃣ Done! 🎉\n\n"
                  "💡 Spotify links come as MP3 with cover art.\n💡 You can send up to 5 links at once.\n"
-                 "💡 Max size per file: {mb} MB\n💡 /language to switch language"),
+                 "💡 /language to switch language\n\n"
+                 "⚠️ <b>Good to know</b>\n"
+                 "📦 Telegram allows up to {mb} MB per file. Long videos are sent in lower quality, or try 🎧 Audio only.\n"
+                 "🔒 Private, deleted or login-only posts can't be downloaded.\n"
+                 "🎵 Spotify songs are found by name, so now and then you may get a different version.\n"
+                 "⏳ Sometimes a site blocks downloads for a while. Try again a bit later.\n"
+                 "👤 Up to 2 links at the same time per person."),
         "about": ("🎛 <b>All in One Tuned</b>\nPart of the <b>Tuned</b> series\n\n"
                   "Made by <b>Alireza Rajabi</b> (AR)\n🌐 alirezarajabi.com"),
         "b_help": "📖 Guide", "b_about": "🎛 About", "b_lang": "🌐 فارسی",
@@ -113,11 +120,18 @@ T = {
         "busy": "✋ هنوز دارم لینک‌های قبلیت رو میارم. وقتی رسیدن، این یکی رو دوباره بفرست.",
         "welcome": ("سلام رفیق 👋\n\nمن <b>All in One Tuned</b> هستم.\nهر لینکی داری بنداز اینجا، فایلش رو تحویل بگیر 🎁\n\n"
                     "▶️ یوتیوب  📸 اینستاگرام  🎵 تیک‌تاک\n💚 اسپاتیفای  ✖️ ایکس  📌 پینترست\n"
-                    "📘 فیسبوک  ☁️ ساندکلاد  👽 ردیت\nو بیشتر از ۱۸۰۰ سایت دیگه 🌍"),
+                    "📘 فیسبوک  ☁️ ساندکلاد  👽 ردیت\nو بیشتر از ۱۸۰۰ سایت دیگه 🌍\n\n"
+                    "📦 تا ۵۰ مگ · فقط پست‌های عمومی · راهنما: /help"),
         "help": ("📖 <b>راهنمای سریع</b>\n\n1️⃣ لینک رو کپی کن\n2️⃣ اینجا پیستش کن\n"
                  "3️⃣ بگو 🎬 ویدیو می‌خوای یا 🎧 فقط صدا\n4️⃣ تمام! 🎉\n\n"
                  "💡 لینک اسپاتیفای مستقیم MP3 با کاور میاد.\n💡 تا ۵ تا لینک رو هم می‌تونی یه‌جا بفرستی.\n"
-                 "💡 سقف حجم هر فایل: {mb} مگ\n💡 برای عوض کردن زبان: /language"),
+                 "💡 برای عوض کردن زبان: /language\n\n"
+                 "⚠️ <b>بهتره بدونی</b>\n"
+                 "📦 تلگرام هر فایل رو تا {mb} مگ قبول می‌کنه. ویدیوهای طولانی با کیفیت پایین‌تر میان، یا 🎧 فقط صدا رو بزن.\n"
+                 "🔒 پست‌های خصوصی، پاک‌شده یا اونایی که لاگین می‌خوان دانلود نمی‌شن.\n"
+                 "🎵 آهنگ‌های اسپاتیفای از روی اسم پیدا می‌شن، پس گاهی ممکنه نسخه‌اش فرق داشته باشه.\n"
+                 "⏳ گاهی یه سایت موقتاً جلوی دانلود رو می‌گیره. یه کم بعد دوباره امتحان کن.\n"
+                 "👤 هر نفر هم‌زمان حداکثر ۲ لینک."),
         "about": ("🎛 <b>All in One Tuned</b>\nیکی از اپ‌های سری <b>Tuned</b>\n\n"
                   "ساخته‌ی <b>علیرضا رجبی</b> (AR)\n🌐 alirezarajabi.com"),
         "b_help": "📖 راهنما", "b_about": "🎛 درباره", "b_lang": "🌐 English",
@@ -170,39 +184,43 @@ def collect_files(folder: Path) -> list[Path]:
 # ---------- downloaders (blocking, run in a thread) ----------
 
 def ytdlp_download(url: str, folder: Path, audio_only: bool) -> list[Path]:
-    size_cap = f"[filesize<{MAX_MB}M]"
-    if audio_only:
-        fmt = "bestaudio/best"
-    else:
-        fmt = (
-            f"bv*[ext=mp4]{size_cap}+ba[ext=m4a]/"
-            f"b[ext=mp4]{size_cap}/"
-            f"bv*{size_cap}+ba/b{size_cap}/"
-            "bv*[height<=720]+ba/b[height<=720]/best"
-        )
-    opts = {
+    base = {
         "outtmpl": str(folder / "%(title).80s [%(id)s].%(ext)s"),
-        "format": fmt,
         "merge_output_format": "mp4",
         "noplaylist": False,
         "playlistend": 20,
         "quiet": True,
         "no_warnings": True,
-        "restrictfilenames": False,
         "windowsfilenames": True,
-        "concurrent_fragment_downloads": 4,
+        "concurrent_fragment_downloads": 2,
+        "socket_timeout": 30,
     }
+    if COOKIES_FILE and Path(COOKIES_FILE).exists():
+        base["cookiefile"] = COOKIES_FILE
     if audio_only:
-        opts["postprocessors"] = [
+        opts = dict(base, format="bestaudio/best", writethumbnail=True, postprocessors=[
             {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"},
             {"key": "FFmpegMetadata"},
             {"key": "EmbedThumbnail"},
-        ]
-        opts["writethumbnail"] = True
-    if COOKIES_FILE and Path(COOKIES_FILE).exists():
-        opts["cookiefile"] = COOKIES_FILE
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        ydl.download([url])
+        ])
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([url])
+        return collect_files(folder)
+
+    # Video: start at good quality and step down until it fits Telegram's size limit.
+    cap = f"[filesize<{MAX_MB}M]"
+    for h in (1080, 720, 480, 360, 240):
+        fmt = (f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/b[height<={h}][ext=mp4]/"
+               f"bv*[height<={h}]+ba/b[height<={h}]/b{cap}/best")
+        with yt_dlp.YoutubeDL(dict(base, format=fmt)) as ydl:
+            ydl.download([url])
+        files = collect_files(folder)
+        too_big = [f for f in files if f.suffix.lower() in VIDEO_EXT and f.stat().st_size > MAX_BYTES]
+        if not too_big:
+            return files
+        log.info("too big at %sp, trying lower", h)
+        for f in folder.iterdir():
+            f.unlink(missing_ok=True) if f.is_file() else shutil.rmtree(f, ignore_errors=True)
     return collect_files(folder)
 
 
