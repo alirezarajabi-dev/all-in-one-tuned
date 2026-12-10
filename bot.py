@@ -210,16 +210,68 @@ def gallery_download(url: str, folder: Path) -> list[Path]:
     return collect_files(folder)
 
 
+def spotify_tracks(url: str) -> list[str]:
+    """Read song names from Spotify's public embed page. No account or API key needed."""
+    import json, urllib.request
+    m = re.search(r"(track|album|playlist)[/:]([A-Za-z0-9]+)", url)
+    if not m:
+        return []
+    kind, sid = m.groups()
+    req = urllib.request.Request(
+        f"https://open.spotify.com/embed/{kind}/{sid}",
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36"},
+    )
+    page = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "ignore")
+    data = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', page, re.S)
+    if not data:
+        return []
+    ent = json.loads(data.group(1))["props"]["pageProps"]["state"]["data"]["entity"]
+    out = []
+    if ent.get("trackList"):
+        for t in ent["trackList"][:15]:
+            out.append(f"{t.get('subtitle', '')} - {t.get('title', '')}".strip(" -"))
+    else:
+        artists = ", ".join(a.get("name", "") for a in ent.get("artists", []))
+        out.append(f"{artists} - {ent.get('name') or ent.get('title', '')}".strip(" -"))
+    return [x for x in out if x]
+
+
+def search_audio(query: str, folder: Path) -> bool:
+    """Find the song by name and save it as MP3. Tries YouTube first, then SoundCloud."""
+    safe = re.sub(r'[\\/:*?"<>|]', "", query)[:90]
+    for prefix in ("ytsearch1:", "scsearch1:"):
+        opts = {
+            "outtmpl": str(folder / (safe + ".%(ext)s")),
+            "format": "bestaudio/best",
+            "quiet": True, "no_warnings": True, "noplaylist": True,
+            "socket_timeout": 30,
+            "postprocessors": [
+                {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"},
+                {"key": "FFmpegMetadata"},
+            ],
+        }
+        if COOKIES_FILE and Path(COOKIES_FILE).exists():
+            opts["cookiefile"] = COOKIES_FILE
+        before = len(collect_files(folder))
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                ydl.download([prefix + query + " audio"])
+        except Exception as e:
+            log.info("search %s failed for %s: %s", prefix, query, e)
+        if len(collect_files(folder)) > before:
+            return True
+    return False
+
+
 def spotify_download(url: str, folder: Path) -> list[Path]:
-    """spotdl reads track info from Spotify and grabs the matching audio from YouTube."""
-    cmd = [
-        "spotdl", "download", url,
-        "--output", str(folder / "{artists} - {title}.{output-ext}"),
-        "--format", "mp3",
-        "--bitrate", "192k",
-        "--threads", "4",
-    ]
-    subprocess.run(cmd, capture_output=True, timeout=1800)
+    try:
+        names = spotify_tracks(url)
+    except Exception as e:
+        log.info("spotify read failed: %s", e)
+        names = []
+    log.info("spotify tracks: %s", names)
+    for name in names:
+        search_audio(name, folder)
     return collect_files(folder)
 
 
