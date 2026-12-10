@@ -26,6 +26,7 @@ from telegram.ext import (
     CommandHandler,
     ContextTypes,
     MessageHandler,
+    PicklePersistence,
     filters,
 )
 
@@ -51,31 +52,92 @@ log = logging.getLogger("bot")
 slots = asyncio.Semaphore(MAX_PARALLEL)
 HERE = Path(__file__).parent
 WELCOME_IMG = HERE / "welcome.png"
-SIGN = "\n\n🎛 <b>All in One Tuned</b> · از سری Tuned علیرضا رجبی"
 
 PLATFORMS = [
-    ("youtu", "▶️", "یوتیوب"), ("instagram.com", "📸", "اینستاگرام"), ("tiktok.com", "🎵", "تیک‌تاک"),
-    ("spotify", "💚", "اسپاتیفای"), ("x.com", "✖️", "ایکس"), ("twitter.com", "✖️", "ایکس"),
-    ("pinterest", "📌", "پینترست"), ("pin.it", "📌", "پینترست"), ("facebook.com", "📘", "فیسبوک"),
-    ("fb.watch", "📘", "فیسبوک"), ("soundcloud", "☁️", "ساندکلاد"), ("reddit", "👽", "ردیت"),
-    ("vimeo", "🎞", "ویمئو"), ("twitch", "🟣", "توییچ"), ("aparat", "🎬", "آپارات"),
+    ("youtu", "▶️", "YouTube", "یوتیوب"), ("instagram.com", "📸", "Instagram", "اینستاگرام"),
+    ("tiktok.com", "🎵", "TikTok", "تیک‌تاک"), ("spotify", "💚", "Spotify", "اسپاتیفای"),
+    ("x.com", "✖️", "X", "ایکس"), ("twitter.com", "✖️", "X", "ایکس"),
+    ("pinterest", "📌", "Pinterest", "پینترست"), ("pin.it", "📌", "Pinterest", "پینترست"),
+    ("facebook.com", "📘", "Facebook", "فیسبوک"), ("fb.watch", "📘", "Facebook", "فیسبوک"),
+    ("soundcloud", "☁️", "SoundCloud", "ساندکلاد"), ("reddit", "👽", "Reddit", "ردیت"),
+    ("vimeo", "🎞", "Vimeo", "ویمئو"), ("twitch", "🟣", "Twitch", "توییچ"), ("aparat", "🎬", "Aparat", "آپارات"),
 ]
 
-WAIT_LINES = [
-    "🛠 دارم آچارکشیش می‌کنم...",
-    "🎣 قلاب رو انداختم، داره میاد...",
-    "🚚 فایل سوار وانت شد، تو راهه...",
-    "🍳 داره جا میفته، یه کم صبر...",
-    "🎛 دارم تیونش می‌کنم...",
-    "🐢 اینترنت اون ور کنده، ولی میاد...",
-]
+T = {
+    "en": {
+        "sign": "\n\n🎛 <b>All in One Tuned</b> · The Tuned Series by Alireza Rajabi",
+        "wait": ["🛠 Tightening the bolts...", "🎣 Line is in the water, it's coming...",
+                 "🚚 Your file is on the truck...", "🍳 Almost cooked, hang on...",
+                 "🎛 Tuning it up...", "🐢 Their internet is slow, but it's coming..."],
+        "this_site": "this site",
+        "going": "{e} Heading to {n}... {w}",
+        "too_big": "🐘 {k} file(s) were bigger than {mb} MB, Telegram won't take them.\nTry 🎧 Audio only, or a shorter video.",
+        "fail": "🙈 Couldn't grab this one.\nIt may be private, deleted, or need a login. Try another link.",
+        "got": "📦 Got it! Sending {k} file(s)...",
+        "send_fail": "😵 Downloaded, but Telegram refused the upload. Try again.",
+        "error": "🤕 Something broke. Send the link once more.",
+        "welcome": ("Hey there 👋\n\nI'm <b>All in One Tuned</b>.\nDrop any link here and get the file 🎁\n\n"
+                    "▶️ YouTube  📸 Instagram  🎵 TikTok\n💚 Spotify  ✖️ X  📌 Pinterest\n"
+                    "📘 Facebook  ☁️ SoundCloud  👽 Reddit\nand 1800+ more sites 🌍"),
+        "help": ("📖 <b>Quick guide</b>\n\n1️⃣ Copy a link\n2️⃣ Paste it here\n"
+                 "3️⃣ Pick 🎬 Video or 🎧 Audio only\n4️⃣ Done! 🎉\n\n"
+                 "💡 Spotify links come as MP3 with cover art.\n💡 You can send up to 5 links at once.\n"
+                 "💡 Max size per file: {mb} MB\n💡 /language to switch language"),
+        "about": ("🎛 <b>All in One Tuned</b>\nPart of the <b>Tuned</b> series\n\n"
+                  "Made by <b>Alireza Rajabi</b> (AR)\n🌐 alirezarajabi.com"),
+        "b_help": "📖 Guide", "b_about": "🎛 About", "b_lang": "🌐 فارسی",
+        "no_link": "🤔 Where's the link? Send one and I'll grab it.",
+        "picked": "{e} Got your {n} link!\nWhat should I bring?",
+        "b_video": "🎬 Video / Photo", "b_audio": "🎧 Audio only",
+        "expired": "⌛ This link expired, send it again.",
+        "ok_video": "🎬 OK, video!", "ok_audio": "🎧 OK, audio only!",
+    },
+    "fa": {
+        "sign": "\n\n🎛 <b>All in One Tuned</b> · از سری Tuned علیرضا رجبی",
+        "wait": ["🛠 دارم آچارکشیش می‌کنم...", "🎣 قلاب رو انداختم، داره میاد...",
+                 "🚚 فایل سوار وانت شد، تو راهه...", "🍳 داره جا میفته، یه کم صبر...",
+                 "🎛 دارم تیونش می‌کنم...", "🐢 اینترنت اون ور کنده، ولی میاد..."],
+        "this_site": "این سایت",
+        "going": "{e} رفتم سراغ {n}... {w}",
+        "too_big": "🐘 {k} تا فایل از {mb} مگ چاق‌تر بود و تلگرام راهش نداد.\nگزینه‌ی 🎧 فقط صدا رو امتحان کن یا یه ویدیوی کوتاه‌تر بفرست.",
+        "fail": "🙈 این یکی رو نتونستم بیارم.\nشاید پیج خصوصیه، پاک شده یا لاگین می‌خواد. یه لینک دیگه امتحان کن.",
+        "got": "📦 گرفتمش! دارم {k} تا فایل رو برات می‌فرستم...",
+        "send_fail": "😵 دانلود شد ولی تلگرام موقع فرستادن قهر کرد. دوباره بفرست.",
+        "error": "🤕 یه چیزی خراب شد. یه بار دیگه لینک رو بفرست.",
+        "welcome": ("سلام رفیق 👋\n\nمن <b>All in One Tuned</b> هستم.\nهر لینکی داری بنداز اینجا، فایلش رو تحویل بگیر 🎁\n\n"
+                    "▶️ یوتیوب  📸 اینستاگرام  🎵 تیک‌تاک\n💚 اسپاتیفای  ✖️ ایکس  📌 پینترست\n"
+                    "📘 فیسبوک  ☁️ ساندکلاد  👽 ردیت\nو بیشتر از ۱۸۰۰ سایت دیگه 🌍"),
+        "help": ("📖 <b>راهنمای سریع</b>\n\n1️⃣ لینک رو کپی کن\n2️⃣ اینجا پیستش کن\n"
+                 "3️⃣ بگو 🎬 ویدیو می‌خوای یا 🎧 فقط صدا\n4️⃣ تمام! 🎉\n\n"
+                 "💡 لینک اسپاتیفای مستقیم MP3 با کاور میاد.\n💡 تا ۵ تا لینک رو هم می‌تونی یه‌جا بفرستی.\n"
+                 "💡 سقف حجم هر فایل: {mb} مگ\n💡 برای عوض کردن زبان: /language"),
+        "about": ("🎛 <b>All in One Tuned</b>\nیکی از اپ‌های سری <b>Tuned</b>\n\n"
+                  "ساخته‌ی <b>علیرضا رجبی</b> (AR)\n🌐 alirezarajabi.com"),
+        "b_help": "📖 راهنما", "b_about": "🎛 درباره", "b_lang": "🌐 English",
+        "no_link": "🤔 لینک کو؟ یه لینک بفرست تا برات بیارمش.",
+        "picked": "{e} لینک {n} رو گرفتم!\nچی برات بیارم؟",
+        "b_video": "🎬 ویدیو / عکس", "b_audio": "🎧 فقط صدا",
+        "expired": "⌛ این لینک تاریخ مصرفش گذشته، دوباره بفرستش.",
+        "ok_video": "🎬 اوکی، ویدیو!", "ok_audio": "🎧 اوکی، فقط صدا!",
+    },
+}
+
+PICK_LANG = "🌐 Choose your language\n🌐 زبانت رو انتخاب کن"
+LANG_BUTTONS = InlineKeyboardMarkup([[
+    InlineKeyboardButton("🇬🇧 English", callback_data="lang|en"),
+    InlineKeyboardButton("🇮🇷 فارسی", callback_data="lang|fa"),
+]])
 
 
-def platform_of(url: str):
-    for key, emoji, name in PLATFORMS:
+def lang_of(context) -> str:
+    return context.user_data.get("lang", "fa")
+
+
+def platform_of(url: str, lang: str):
+    for key, emoji, en, fa in PLATFORMS:
         if key in url:
-            return emoji, name
-    return "🌐", "این سایت"
+            return emoji, (en if lang == "en" else fa)
+    return "🌐", T[lang]["this_site"]
 
 
 # ---------- helpers ----------
@@ -175,7 +237,9 @@ def download(url: str, folder: Path, mode: str) -> list[Path]:
 
 # ---------- sending ----------
 
-async def send_files(update: Update, files: list[Path]) -> int:
+async def send_files(update: Update, files: list[Path], lang: str) -> int:
+    t = T[lang]
+    SIGN = t["sign"]
     chat = update.effective_chat
     sent = 0
     too_big = []
@@ -234,16 +298,17 @@ async def send_files(update: Update, files: list[Path]) -> int:
 
     if too_big:
         await chat.send_message(
-            f"🐘 {len(too_big)} تا فایل از {MAX_MB} مگ چاق‌تر بود و تلگرام راهش نداد.\n"
-            "گزینه‌ی 🎧 فقط صدا رو امتحان کن یا یه ویدیوی کوتاه‌تر بفرست."
+            t["too_big"].format(k=len(too_big), mb=MAX_MB)
         )
     return sent
 
 
-async def run_job(update: Update, url: str, mode: str):
+async def run_job(update: Update, url: str, mode: str, lang: str):
+    t = T[lang]
+    WAIT_LINES = t["wait"]
     chat = update.effective_chat
-    emoji, name = platform_of(url)
-    status = await chat.send_message(f"{emoji} رفتم سراغ {name}... {WAIT_LINES[0]}")
+    emoji, name = platform_of(url, lang)
+    status = await chat.send_message(t["going"].format(e=emoji, n=name, w=WAIT_LINES[0]))
 
     async def cheer():
         i = 1
@@ -263,20 +328,17 @@ async def run_job(update: Update, url: str, mode: str):
             files = await asyncio.to_thread(download, url, folder, mode)
             ticker.cancel()
             if not files:
-                await status.edit_text(
-                    "🙈 این یکی رو نتونستم بیارم.\n"
-                    "شاید پیج خصوصیه، پاک شده یا لاگین می‌خواد. یه لینک دیگه امتحان کن."
-                )
+                await status.edit_text(t["fail"])
                 return
-            await status.edit_text(f"📦 گرفتمش! دارم {len(files)} تا فایل رو برات می‌فرستم...")
-            sent = await send_files(update, files)
+            await status.edit_text(t["got"].format(k=len(files)))
+            sent = await send_files(update, files, lang)
             if sent:
                 await status.delete()
             else:
-                await status.edit_text("😵 دانلود شد ولی تلگرام موقع فرستادن قهر کرد. دوباره بفرست.")
+                await status.edit_text(t["send_fail"])
     except Exception as e:
         log.exception("job failed")
-        await status.edit_text("🤕 یه چیزی خراب شد. یه بار دیگه لینک رو بفرست.")
+        await status.edit_text(t["error"])
     finally:
         ticker.cancel()
         shutil.rmtree(folder, ignore_errors=True)
@@ -284,84 +346,70 @@ async def run_job(update: Update, url: str, mode: str):
 
 # ---------- handlers ----------
 
-WELCOME = (
-    "Hey there 👋 I'm <b>All in One Tuned</b>.\n"
-    "Drop any link, get the file 🎁\n\n"
-    "سلام رفیق 👋\n\n"
-    "من <b>All in One Tuned</b> هستم.\n"
-    "هر لینکی داری بنداز اینجا، فایلش رو تحویل بگیر 🎁\n\n"
-    "▶️ یوتیوب  📸 اینستاگرام  🎵 تیک‌تاک\n"
-    "💚 اسپاتیفای  ✖️ ایکس  📌 پینترست\n"
-    "📘 فیسبوک  ☁️ ساندکلاد  👽 ردیت\n"
-    "و بیشتر از ۱۸۰۰ سایت دیگه 🌍"
-)
+def menu(lang):
+    t = T[lang]
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton(t["b_help"], callback_data="menu|help"),
+        InlineKeyboardButton(t["b_about"], callback_data="menu|about"),
+    ], [InlineKeyboardButton(t["b_lang"], callback_data="lang|" + ("fa" if lang == "en" else "en"))]])
 
-HELP = (
-    "📖 <b>راهنمای سریع</b>\n\n"
-    "1️⃣ لینک رو کپی کن\n"
-    "2️⃣ اینجا پیستش کن\n"
-    "3️⃣ بگو 🎬 ویدیو می‌خوای یا 🎧 فقط صدا\n"
-    "4️⃣ تمام! 🎉\n\n"
-    "💡 لینک اسپاتیفای مستقیم MP3 با کاور میاد.\n"
-    "💡 تا ۵ تا لینک رو هم می‌تونی یه‌جا بفرستی.\n"
-    f"💡 سقف حجم هر فایل: {MAX_MB} مگ"
-)
 
-ABOUT = (
-    "🎛 <b>All in One Tuned</b>\n"
-    "یکی از اپ‌های سری <b>Tuned</b>\n\n"
-    "ساخته‌ی <b>علیرضا رجبی</b> (AR)\n"
-    "🌐 alirezarajabi.com"
-)
-
-MENU = InlineKeyboardMarkup([[
-    InlineKeyboardButton("📖 راهنما", callback_data="menu|help"),
-    InlineKeyboardButton("🎛 درباره", callback_data="menu|about"),
-]])
+async def send_welcome(chat, lang):
+    text = T[lang]["welcome"] + T[lang]["sign"]
+    if WELCOME_IMG.exists():
+        with open(WELCOME_IMG, "rb") as h:
+            await chat.send_photo(h, caption=text, parse_mode="HTML", reply_markup=menu(lang))
+    else:
+        await chat.send_message(text, parse_mode="HTML", reply_markup=menu(lang))
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not allowed(update):
         return
-    text = WELCOME + SIGN
-    if WELCOME_IMG.exists():
-        with open(WELCOME_IMG, "rb") as h:
-            await update.message.reply_photo(h, caption=text, parse_mode="HTML", reply_markup=MENU)
-    else:
-        await update.message.reply_text(text, parse_mode="HTML", reply_markup=MENU)
+    if "lang" not in context.user_data:
+        await update.message.reply_text(PICK_LANG, reply_markup=LANG_BUTTONS)
+        return
+    await send_welcome(update.effective_chat, lang_of(context))
+
+
+async def language_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if allowed(update):
+        await update.message.reply_text(PICK_LANG, reply_markup=LANG_BUTTONS)
 
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if allowed(update):
-        await update.message.reply_text(HELP, parse_mode="HTML")
+        await update.message.reply_text(T[lang_of(context)]["help"].format(mb=MAX_MB), parse_mode="HTML")
 
 
 async def about_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if allowed(update):
-        await update.message.reply_text(ABOUT, parse_mode="HTML", disable_web_page_preview=True)
+        await update.message.reply_text(T[lang_of(context)]["about"], parse_mode="HTML", disable_web_page_preview=True)
 
 
 async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not allowed(update):
         return
+    lang = lang_of(context)
+    t = T[lang]
     text = update.message.text or update.message.caption or ""
     urls = URL_RE.findall(text)
     if not urls:
-        await update.message.reply_text("🤔 لینک کو؟ یه لینک بفرست تا برات بیارمش.")
+        await update.message.reply_text(t["no_link"])
         return
     for url in urls[:5]:
         if is_spotify(url) or is_audio_site(url):
-            asyncio.create_task(run_job(update, url, "audio"))
+            asyncio.create_task(run_job(update, url, "audio", lang))
             continue
         key = uuid.uuid4().hex[:10]
         context.user_data[key] = url
-        emoji, name = platform_of(url)
+        emoji, name = platform_of(url, lang)
         buttons = InlineKeyboardMarkup([[
-            InlineKeyboardButton("🎬 ویدیو / عکس", callback_data=f"video|{key}"),
-            InlineKeyboardButton("🎧 فقط صدا", callback_data=f"audio|{key}"),
+            InlineKeyboardButton(t["b_video"], callback_data=f"video|{key}"),
+            InlineKeyboardButton(t["b_audio"], callback_data=f"audio|{key}"),
         ]])
         await update.message.reply_text(
-            f"{emoji} لینک {name} رو گرفتم!\nچی برات بیارم؟",
+            t["picked"].format(e=emoji, n=name),
             reply_markup=buttons, reply_to_message_id=update.message.message_id,
         )
 
@@ -370,23 +418,35 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
     mode, key = q.data.split("|", 1)
+    if mode == "lang":
+        context.user_data["lang"] = key
+        try:
+            await q.message.delete()
+        except Exception:
+            pass
+        await send_welcome(update.effective_chat, key)
+        return
+    lang = lang_of(context)
+    t = T[lang]
     if mode == "menu":
-        await q.message.reply_text(HELP if key == "help" else ABOUT, parse_mode="HTML", disable_web_page_preview=True)
+        body = t["help"].format(mb=MAX_MB) if key == "help" else t["about"]
+        await q.message.reply_text(body, parse_mode="HTML", disable_web_page_preview=True)
         return
     url = context.user_data.pop(key, None)
     if not url:
-        await q.edit_message_text("⌛ این لینک تاریخ مصرفش گذشته، دوباره بفرستش.")
+        await q.edit_message_text(t["expired"])
         return
-    await q.edit_message_text("🎬 اوکی، ویدیو!" if mode == "video" else "🎧 اوکی، فقط صدا!")
-    asyncio.create_task(run_job(update, url, mode))
+    await q.edit_message_text(t["ok_video"] if mode == "video" else t["ok_audio"])
+    asyncio.create_task(run_job(update, url, mode, lang))
 
 
 async def post_init(app: Application):
     from telegram import BotCommand
     await app.bot.set_my_commands([
-        BotCommand("start", "شروع دوباره"),
-        BotCommand("help", "راهنما"),
-        BotCommand("about", "درباره‌ی ربات"),
+        BotCommand("start", "Start / شروع"),
+        BotCommand("language", "Language / زبان"),
+        BotCommand("help", "Guide / راهنما"),
+        BotCommand("about", "About / درباره"),
     ])
     await app.bot.set_my_short_description(
         "Send any link, get the file 🎁 | هر لینکی بدی، فایلش رو میارم\nBy Alireza Rajabi | The Tuned Series"
@@ -408,8 +468,10 @@ def main():
     builder = Application.builder().token(BOT_TOKEN).concurrent_updates(True)
     if LOCAL_API_URL:
         builder = builder.base_url(LOCAL_API_URL).base_file_url(LOCAL_API_URL.replace("/bot", "/file/bot")).local_mode(True)
+    builder = builder.persistence(PicklePersistence(filepath=str(HERE / "state.pickle")))
     app = builder.read_timeout(600).write_timeout(600).post_init(post_init).build()
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("language", language_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CommandHandler("about", about_cmd))
     app.add_handler(CallbackQueryHandler(on_button))
