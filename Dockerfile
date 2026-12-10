@@ -4,4 +4,4 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY bot.py welcome.png ./
-CMD ["python", "bot.py"]
+CMD ["sh", "-c", "pip install -q -U yt-dlp gallery-dl || true; exec python bot.py"]

@@ -36,7 +36,10 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 ALLOWED_USERS = {int(x) for x in os.getenv("ALLOWED_USERS", "").replace(" ", "").split(",") if x}
 COOKIES_FILE = os.getenv("COOKIES_FILE", "")
 LOCAL_API_URL = os.getenv("LOCAL_API_URL", "")  # e.g. http://localhost:8081/bot
-MAX_PARALLEL = int(os.getenv("MAX_PARALLEL", "3"))
+MAX_PARALLEL = int(os.getenv("MAX_PARALLEL", "2"))
+JOB_TIMEOUT = int(os.getenv("JOB_TIMEOUT", "300"))
+PER_USER = 2
+active_jobs: dict[int, int] = {}
 
 # Telegram cloud API lets bots upload up to 50 MB. A local Bot API server allows 2000 MB.
 MAX_MB = 2000 if LOCAL_API_URL else 50
@@ -76,6 +79,8 @@ T = {
         "got": "📦 Got it! Sending {k} file(s)...",
         "send_fail": "😵 Downloaded, but Telegram refused the upload. Try again.",
         "error": "🤕 Something broke. Send the link once more.",
+        "timeout": "⏳ This one is taking too long, so I stopped it. Try again in a minute, or try 🎧 Audio only.",
+        "busy": "✋ I'm still working on your last links. Send this one again when they're done.",
         "welcome": ("Hey there 👋\n\nI'm <b>All in One Tuned</b>.\nDrop any link here and get the file 🎁\n\n"
                     "▶️ YouTube  📸 Instagram  🎵 TikTok\n💚 Spotify  ✖️ X  📌 Pinterest\n"
                     "📘 Facebook  ☁️ SoundCloud  👽 Reddit\nand 1800+ more sites 🌍"),
@@ -104,6 +109,8 @@ T = {
         "got": "📦 گرفتمش! دارم {k} تا فایل رو برات می‌فرستم...",
         "send_fail": "😵 دانلود شد ولی تلگرام موقع فرستادن قهر کرد. دوباره بفرست.",
         "error": "🤕 یه چیزی خراب شد. یه بار دیگه لینک رو بفرست.",
+        "timeout": "⏳ این یکی خیلی طول کشید و متوقفش کردم. یه دقیقه دیگه دوباره بفرست، یا 🎧 فقط صدا رو امتحان کن.",
+        "busy": "✋ هنوز دارم لینک‌های قبلیت رو میارم. وقتی رسیدن، این یکی رو دوباره بفرست.",
         "welcome": ("سلام رفیق 👋\n\nمن <b>All in One Tuned</b> هستم.\nهر لینکی داری بنداز اینجا، فایلش رو تحویل بگیر 🎁\n\n"
                     "▶️ یوتیوب  📸 اینستاگرام  🎵 تیک‌تاک\n💚 اسپاتیفای  ✖️ ایکس  📌 پینترست\n"
                     "📘 فیسبوک  ☁️ ساندکلاد  👽 ردیت\nو بیشتر از ۱۸۰۰ سایت دیگه 🌍"),
@@ -359,6 +366,11 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
     t = T[lang]
     WAIT_LINES = t["wait"]
     chat = update.effective_chat
+    uid = update.effective_user.id if update.effective_user else 0
+    if active_jobs.get(uid, 0) >= PER_USER:
+        await chat.send_message(t["busy"])
+        return
+    active_jobs[uid] = active_jobs.get(uid, 0) + 1
     emoji, name = platform_of(url, lang)
     status = await chat.send_message(t["going"].format(e=emoji, n=name, w=WAIT_LINES[0]))
 
@@ -377,7 +389,12 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
     try:
         async with slots:
             await chat.send_action(ChatAction.UPLOAD_DOCUMENT)
-            files = await asyncio.to_thread(download, url, folder, mode)
+            try:
+                files = await asyncio.wait_for(asyncio.to_thread(download, url, folder, mode), JOB_TIMEOUT)
+            except asyncio.TimeoutError:
+                ticker.cancel()
+                await status.edit_text(t["timeout"])
+                return
             ticker.cancel()
             if not files:
                 await status.edit_text(t["fail"])
@@ -393,6 +410,7 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
         await status.edit_text(t["error"])
     finally:
         ticker.cancel()
+        active_jobs[uid] = max(0, active_jobs.get(uid, 1) - 1)
         shutil.rmtree(folder, ignore_errors=True)
 
 
