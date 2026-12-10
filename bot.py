@@ -88,12 +88,12 @@ PLATFORMS = [
 
 T = {
     "en": {
-        "sign": "\n\n📥 Downloaded with @AllInOneTunedBot\n🌐 <a href=\"https://alirezarajabi.com\">alirezarajabi.com</a>",
+        "sign": "\n\n📥 @AllInOneTunedBot\n🌐 <a href=\"https://alirezarajabi.com\">alirezarajabi.com</a>",
         "wait": ["🛠 Tightening the bolts...", "📡 Got the signal, it's on the way...",
                  "🚚 Your file is on the truck...", "🍳 Almost cooked, hang on...",
                  "🎛 Tuning it up...", "🐢 Their internet is slow, but it's coming..."],
         "this_site": "this site",
-        "going": "{e} {n}\n{bar}  {p}%\n{stage}",
+        "going": "{e} {n}\n\n{bar}\n\u200e{p}%  {stage}",
         "st_find": "🔎 Finding it...", "st_down": "⬇️ Downloading...", "st_send": "📤 Sending to you...",
         "too_big": "🐘 {k} file(s) were bigger than {mb} MB, Telegram won't take them.\nTry 🎧 Audio only, or a shorter video.",
         "fail": "🙈 Couldn't grab this one.\nIt may be private, deleted, or need a login. Try another link.",
@@ -126,12 +126,12 @@ T = {
         "ok_video": "🎬 OK, video!", "ok_audio": "🎧 OK, audio only!",
     },
     "fa": {
-        "sign": "\n\n📥 دانلود شده با @AllInOneTunedBot\n🌐 <a href=\"https://alirezarajabi.com\">alirezarajabi.com</a>",
+        "sign": "\n\n📥 @AllInOneTunedBot\n🌐 <a href=\"https://alirezarajabi.com\">alirezarajabi.com</a>",
         "wait": ["🛠 دارم آچارکشیش می‌کنم...", "📡 سیگنالش رو گرفتم، تو راهه...",
                  "🚚 فایل سوار وانت شد، تو راهه...", "🍳 داره جا میفته، یه کم صبر...",
                  "🎛 دارم تیونش می‌کنم...", "🐢 اینترنت اون ور کنده، ولی می‌رسه..."],
         "this_site": "این سایت",
-        "going": "{e} {n}\n{bar}  {p}%\n{stage}",
+        "going": "{e} {n}\n\n{bar}\n\u200e{p}%  {stage}",
         "st_find": "🔎 دارم پیداش می‌کنم...", "st_down": "⬇️ در حال دانلود...", "st_send": "📤 دارم برات می‌فرستم...",
         "too_big": "🐘 {k} تا فایل از {mb} مگ چاق‌تر بود و تلگرام راهش نداد.\nگزینه‌ی 🎧 فقط صدا رو امتحان کن یا یه ویدیوی کوتاه‌تر بفرست.",
         "fail": "🙈 این یکی رو نتونستم بیارم.\nشاید پیج خصوصیه، پاک شده یا لاگین می‌خواد. یه لینک دیگه امتحان کن.",
@@ -429,7 +429,8 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
     progress[key] = 0
 
     def view(stage, p):
-        bar = "▰" * (p // 10) + "▱" * (10 - p // 10)
+        n = min(10, (p + 5) // 10)
+        bar = "\u200e" + "🟩" * n + "⬜" * (10 - n)
         return t["going"].format(e=emoji, n=name, bar=bar, p=p, stage=stage)
 
     status = await chat.send_message(view(t["st_find"], 0))
