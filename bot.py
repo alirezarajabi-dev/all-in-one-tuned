@@ -554,7 +554,17 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if is_spotify(url) or is_audio_site(url):
             asyncio.create_task(run_job(update, url, "audio", lang))
             continue
-        asyncio.create_task(run_job(update, url, "video", lang))
+        key = uuid.uuid4().hex[:10]
+        context.user_data[key] = url
+        emoji, name = platform_of(url, lang)
+        buttons = InlineKeyboardMarkup([[
+            InlineKeyboardButton(t["b_video"], callback_data=f"video|{key}"),
+            InlineKeyboardButton(t["b_audio"], callback_data=f"audio|{key}"),
+        ]])
+        await update.message.reply_text(
+            t["picked"].format(e=emoji, n=name),
+            reply_markup=buttons, reply_to_message_id=update.message.message_id,
+        )
 
 
 async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -580,7 +590,10 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.message.reply_text(t["expired"])
         return
     try:
-        await q.edit_message_reply_markup(None)
+        if q.message.text:
+            await q.edit_message_text(t["ok_video"] if mode == "video" else t["ok_audio"])
+        else:
+            await q.edit_message_reply_markup(None)
     except Exception:
         pass
     asyncio.create_task(run_job(update, url, mode, lang))
