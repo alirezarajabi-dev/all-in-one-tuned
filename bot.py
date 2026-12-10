@@ -69,7 +69,7 @@ PLATFORMS = [
 T = {
     "en": {
         "sign": "\n\n🎛 <b>All in One Tuned</b> · The Tuned Series by Alireza Rajabi\n🌐 alirezarajabi.com",
-        "wait": ["🛠 Tightening the bolts...", "🎣 Line is in the water, it's coming...",
+        "wait": ["🛠 Tightening the bolts...", "📡 Got the signal, it's on the way...",
                  "🚚 Your file is on the truck...", "🍳 Almost cooked, hang on...",
                  "🎛 Tuning it up...", "🐢 Their internet is slow, but it's coming..."],
         "this_site": "this site",
@@ -106,7 +106,7 @@ T = {
     },
     "fa": {
         "sign": "\n\n🎛 <b>All in One Tuned</b> · از سری Tuned علیرضا رجبی\n🌐 alirezarajabi.com",
-        "wait": ["🛠 دارم آچارکشیش می‌کنم...", "🎣 قلاب رو انداختم، داره میاد...",
+        "wait": ["🛠 دارم آچارکشیش می‌کنم...", "📡 سیگنالش رو گرفتم، داره میاد...",
                  "🚚 فایل سوار وانت شد، تو راهه...", "🍳 داره جا میفته، یه کم صبر...",
                  "🎛 دارم تیونش می‌کنم...", "🐢 اینترنت اون ور کنده، ولی میاد..."],
         "this_site": "این سایت",
