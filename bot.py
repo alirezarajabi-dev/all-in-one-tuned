@@ -426,14 +426,21 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
         bar = "▰" * (p // 10) + "▱" * (10 - p // 10)
         return t["going"].format(e=emoji, n=name, bar=bar, p=p, stage=stage)
 
-    status = await chat.send_message(view(t["st_find"], 0))
+    status = await chat.send_message(view(t["st_find"], 5))
 
     async def cheer():
         shown = None
+        warm = 0
         while True:
-            await asyncio.sleep(2.5)
-            p = progress.get(key, 0)
-            text = view(t["st_down"] if p > 0 else t["st_find"], p)
+            await asyncio.sleep(1.5)
+            real = progress.get(key, 0)
+            if real == 0:
+                # Still looking: move the bar slowly so it never looks frozen
+                warm = min(30, warm + 4)
+                p, stage = warm, t["st_find"]
+            else:
+                p, stage = max(warm, 30 + real * 65 // 100), t["st_down"]
+            text = view(stage, p)
             if text != shown:
                 try:
                     await status.edit_text(text)
