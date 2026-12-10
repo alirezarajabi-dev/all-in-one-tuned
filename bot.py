@@ -57,6 +57,7 @@ log = logging.getLogger("bot")
 slots = asyncio.Semaphore(MAX_PARALLEL)
 last_error: dict[str, str] = {}
 progress: dict[str, int] = {}
+audio_links: dict[str, str] = {}
 
 
 def context_bot(update: Update):
@@ -341,7 +342,7 @@ def download(url: str, folder: Path, mode: str) -> list[Path]:
 
 # ---------- sending ----------
 
-async def send_files(update: Update, files: list[Path], lang: str) -> int:
+async def send_files(update: Update, files: list[Path], lang: str, src_url: str = "") -> int:
     t = T[lang]
     SIGN = t["sign"]
     chat = update.effective_chat
@@ -384,7 +385,11 @@ async def send_files(update: Update, files: list[Path], lang: str) -> int:
                 kw = {"read_timeout": 600, "write_timeout": 600}
                 if ext in VIDEO_EXT:
                     name = re.sub(r"\s*\[[^\]]+\]$", "", f.stem)
-                    await chat.send_video(h, caption=f"🎬 {html_escape(name[:900])}{SIGN}", parse_mode="HTML", supports_streaming=True, **kw)
+                    k = uuid.uuid4().hex[:10]
+                    audio_links[k] = src_url
+                    mp3 = InlineKeyboardMarkup([[InlineKeyboardButton(t["b_audio"], callback_data=f"audio|{k}")]])
+                    await chat.send_video(h, caption=f"🎬 {html_escape(name[:900])}{SIGN}", parse_mode="HTML",
+                                          supports_streaming=True, reply_markup=mp3, **kw)
                 elif ext in AUDIO_EXT:
                     name = re.sub(r"\s*\[[^\]]+\]$", "", f.stem)
                     artist, _, song = name.partition(" - ")
@@ -429,15 +434,15 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
     progress[key] = 0
 
     def view(stage, p):
-        n = min(10, (p + 5) // 10)
+        n = max(1, min(10, (p + 5) // 10))
         bar = "\u200e" + "🟩" * n + "⬜" * (10 - n)
         return t["going"].format(e=emoji, n=name, bar=bar, p=p, stage=stage)
 
-    status = await chat.send_message(view(t["st_find"], 0))
+    status = await chat.send_message(view(t["st_find"], 1))
 
     async def cheer():
         shown = None
-        warm = 0
+        warm = 1
         while True:
             await asyncio.sleep(1)
             real = progress.get(key, 0)
@@ -477,7 +482,7 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
                         pass
                 return
             await status.edit_text(view(t["st_send"], 100))
-            sent = await send_files(update, files, lang)
+            sent = await send_files(update, files, lang, url)
             if sent:
                 await status.delete()
             else:
@@ -549,17 +554,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if is_spotify(url) or is_audio_site(url):
             asyncio.create_task(run_job(update, url, "audio", lang))
             continue
-        key = uuid.uuid4().hex[:10]
-        context.user_data[key] = url
-        emoji, name = platform_of(url, lang)
-        buttons = InlineKeyboardMarkup([[
-            InlineKeyboardButton(t["b_video"], callback_data=f"video|{key}"),
-            InlineKeyboardButton(t["b_audio"], callback_data=f"audio|{key}"),
-        ]])
-        await update.message.reply_text(
-            t["picked"].format(e=emoji, n=name),
-            reply_markup=buttons, reply_to_message_id=update.message.message_id,
-        )
+        asyncio.create_task(run_job(update, url, "video", lang))
 
 
 async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -580,11 +575,14 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         body = t["help"].format(mb=MAX_MB) if key == "help" else t["about"]
         await q.message.reply_text(body, parse_mode="HTML", disable_web_page_preview=True)
         return
-    url = context.user_data.pop(key, None)
+    url = context.user_data.pop(key, None) or audio_links.pop(key, None)
     if not url:
-        await q.edit_message_text(t["expired"])
+        await q.message.reply_text(t["expired"])
         return
-    await q.edit_message_text(t["ok_video"] if mode == "video" else t["ok_audio"])
+    try:
+        await q.edit_message_reply_markup(None)
+    except Exception:
+        pass
     asyncio.create_task(run_job(update, url, mode, lang))
 
 
