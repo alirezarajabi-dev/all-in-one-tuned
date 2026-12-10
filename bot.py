@@ -55,6 +55,19 @@ logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=loggin
 log = logging.getLogger("bot")
 slots = asyncio.Semaphore(MAX_PARALLEL)
 last_error: dict[str, str] = {}
+progress: dict[str, int] = {}
+
+
+def hook_for(folder: Path):
+    key = str(folder)
+    def hook(d):
+        if d.get("status") == "downloading":
+            total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+            if total:
+                progress[key] = max(progress.get(key, 0), min(99, int(d.get("downloaded_bytes", 0) * 100 / total)))
+        elif d.get("status") == "finished":
+            progress[key] = 99
+    return hook
 HERE = Path(__file__).parent
 WELCOME_IMG = HERE / "welcome.png"
 
@@ -70,12 +83,13 @@ PLATFORMS = [
 
 T = {
     "en": {
-        "sign": "\n\n🎛 <b>All in One Tuned</b> · The Tuned Series by Alireza Rajabi\n🌐 alirezarajabi.com",
+        "sign": "\n\n🎛 <b>AIO Tuned</b> · alirezarajabi.com",
         "wait": ["🛠 Tightening the bolts...", "📡 Got the signal, it's on the way...",
                  "🚚 Your file is on the truck...", "🍳 Almost cooked, hang on...",
                  "🎛 Tuning it up...", "🐢 Their internet is slow, but it's coming..."],
         "this_site": "this site",
-        "going": "{e} Heading to {n}... {w}",
+        "going": "{e} {n}\n{bar}  {p}%\n{stage}",
+        "st_find": "🔎 Finding it...", "st_down": "⬇️ Downloading...", "st_send": "📤 Sending to you...",
         "too_big": "🐘 {k} file(s) were bigger than {mb} MB, Telegram won't take them.\nTry 🎧 Audio only, or a shorter video.",
         "fail": "🙈 Couldn't grab this one.\nIt may be private, deleted, or need a login. Try another link.",
         "got": "📦 Got it! Sending {k} file(s)...",
@@ -107,12 +121,13 @@ T = {
         "ok_video": "🎬 OK, video!", "ok_audio": "🎧 OK, audio only!",
     },
     "fa": {
-        "sign": "\n\n🎛 <b>All in One Tuned</b> · از سری Tuned علیرضا رجبی\n🌐 alirezarajabi.com",
+        "sign": "\n\n🎛 <b>AIO Tuned</b> · alirezarajabi.com",
         "wait": ["🛠 دارم آچارکشیش می‌کنم...", "📡 سیگنالش رو گرفتم، تو راهه...",
                  "🚚 فایل سوار وانت شد، تو راهه...", "🍳 داره جا میفته، یه کم صبر...",
                  "🎛 دارم تیونش می‌کنم...", "🐢 اینترنت اون ور کنده، ولی می‌رسه..."],
         "this_site": "این سایت",
-        "going": "{e} رفتم سراغ {n}... {w}",
+        "going": "{e} {n}\n{bar}  {p}%\n{stage}",
+        "st_find": "🔎 دارم پیداش می‌کنم...", "st_down": "⬇️ در حال دانلود...", "st_send": "📤 دارم برات می‌فرستم...",
         "too_big": "🐘 {k} تا فایل از {mb} مگ چاق‌تر بود و تلگرام راهش نداد.\nگزینه‌ی 🎧 فقط صدا رو امتحان کن یا یه ویدیوی کوتاه‌تر بفرست.",
         "fail": "🙈 این یکی رو نتونستم بیارم.\nشاید پیج خصوصیه، پاک شده یا لاگین می‌خواد. یه لینک دیگه امتحان کن.",
         "got": "📦 گرفتمش! دارم {k} تا فایل رو برات می‌فرستم...",
@@ -196,14 +211,13 @@ def ytdlp_download(url: str, folder: Path, audio_only: bool) -> list[Path]:
         "windowsfilenames": True,
         "concurrent_fragment_downloads": 2,
         "socket_timeout": 30,
+        "progress_hooks": [hook_for(folder)],
     }
     if COOKIES_FILE and Path(COOKIES_FILE).exists():
         base["cookiefile"] = COOKIES_FILE
     if audio_only:
-        opts = dict(base, format="bestaudio/best", writethumbnail=True, postprocessors=[
-            {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"},
-            {"key": "FFmpegMetadata"},
-            {"key": "EmbedThumbnail"},
+        opts = dict(base, format="bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio/best", postprocessors=[
+            {"key": "FFmpegExtractAudio", "preferredcodec": "best"},
         ])
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
@@ -269,12 +283,12 @@ def search_audio(query: str, folder: Path) -> bool:
     for prefix in ("scsearch1:", "ytsearch1:"):
         opts = {
             "outtmpl": str(folder / (safe + ".%(ext)s")),
-            "format": "bestaudio/best",
+            "format": "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio/best",
+            "progress_hooks": [hook_for(folder)],
             "quiet": True, "no_warnings": True, "noplaylist": True,
             "socket_timeout": 20, "retries": 1, "extractor_retries": 1,
             "postprocessors": [
-                {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"},
-                {"key": "FFmpegMetadata"},
+                {"key": "FFmpegExtractAudio", "preferredcodec": "best"},
             ],
         }
         if COOKIES_FILE and Path(COOKIES_FILE).exists():
@@ -363,9 +377,16 @@ async def send_files(update: Update, files: list[Path], lang: str) -> int:
             with open(f, "rb") as h:
                 kw = {"read_timeout": 600, "write_timeout": 600}
                 if ext in VIDEO_EXT:
-                    await chat.send_video(h, caption=f"🎬 {f.stem[:900]}{SIGN}", parse_mode="HTML", supports_streaming=True, **kw)
+                    name = re.sub(r"\s*\[[^\]]+\]$", "", f.stem)
+                    await chat.send_video(h, caption=f"🎬 {html_escape(name[:900])}{SIGN}", parse_mode="HTML", supports_streaming=True, **kw)
                 elif ext in AUDIO_EXT:
-                    await chat.send_audio(h, title=f.stem[:200], caption=SIGN.strip(), parse_mode="HTML", **kw)
+                    name = re.sub(r"\s*\[[^\]]+\]$", "", f.stem)
+                    artist, _, song = name.partition(" - ")
+                    if not song:
+                        artist, song = "", name
+                    await chat.send_audio(h, title=song[:200], performer=artist[:100] or None,
+                                          filename=f"{name[:120]}{f.suffix}",
+                                          caption=SIGN.strip(), parse_mode="HTML", **kw)
                 elif ext in IMAGE_EXT:
                     await chat.send_photo(h, **kw)
                 else:
@@ -397,20 +418,30 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
         return
     active_jobs[uid] = active_jobs.get(uid, 0) + 1
     emoji, name = platform_of(url, lang)
-    status = await chat.send_message(t["going"].format(e=emoji, n=name, w=WAIT_LINES[0]))
+    folder = Path(tempfile.mkdtemp(prefix="dl_"))
+    key = str(folder)
+    progress[key] = 0
+
+    def view(stage, p):
+        bar = "▰" * (p // 10) + "▱" * (10 - p // 10)
+        return t["going"].format(e=emoji, n=name, bar=bar, p=p, stage=stage)
+
+    status = await chat.send_message(view(t["st_find"], 0))
 
     async def cheer():
-        i = 1
+        shown = None
         while True:
-            await asyncio.sleep(6)
-            try:
-                await status.edit_text(f"{emoji} {WAIT_LINES[i % len(WAIT_LINES)]}")
-            except Exception:
-                pass
-            i += 1
+            await asyncio.sleep(2.5)
+            p = progress.get(key, 0)
+            text = view(t["st_down"] if p > 0 else t["st_find"], p)
+            if text != shown:
+                try:
+                    await status.edit_text(text)
+                    shown = text
+                except Exception:
+                    pass
 
     ticker = asyncio.create_task(cheer())
-    folder = Path(tempfile.mkdtemp(prefix="dl_"))
     try:
         async with slots:
             await chat.send_action(ChatAction.UPLOAD_DOCUMENT)
@@ -425,7 +456,7 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
                 why = re.sub(r"\x1b\[[0-9;]*m", "", last_error.pop(str(folder), ""))[:180]
                 await status.edit_text(t["fail"] + (f"\n\n<code>{html_escape(why)}</code>" if why else ""), parse_mode="HTML")
                 return
-            await status.edit_text(t["got"].format(k=len(files)))
+            await status.edit_text(view(t["st_send"], 100))
             sent = await send_files(update, files, lang)
             if sent:
                 await status.delete()
@@ -438,6 +469,7 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
         ticker.cancel()
         active_jobs[uid] = max(0, active_jobs.get(uid, 1) - 1)
         shutil.rmtree(folder, ignore_errors=True)
+        progress.pop(key, None)
 
 
 # ---------- handlers ----------
