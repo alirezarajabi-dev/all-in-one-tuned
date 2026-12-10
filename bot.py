@@ -37,6 +37,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 ALLOWED_USERS = {int(x) for x in os.getenv("ALLOWED_USERS", "").replace(" ", "").split(",") if x}
 COOKIES_FILE = os.getenv("COOKIES_FILE", "")
 LOCAL_API_URL = os.getenv("LOCAL_API_URL", "")  # e.g. http://localhost:8081/bot
+OWNER_ID = int(os.getenv("OWNER_ID", "0") or 0)
 MAX_PARALLEL = int(os.getenv("MAX_PARALLEL", "2"))
 JOB_TIMEOUT = int(os.getenv("JOB_TIMEOUT", "300"))
 PER_USER = 2
@@ -56,6 +57,10 @@ log = logging.getLogger("bot")
 slots = asyncio.Semaphore(MAX_PARALLEL)
 last_error: dict[str, str] = {}
 progress: dict[str, int] = {}
+
+
+def context_bot(update: Update):
+    return update.get_bot()
 
 
 def hook_for(folder: Path):
@@ -280,12 +285,13 @@ def spotify_tracks(url: str) -> list[str]:
 def search_audio(query: str, folder: Path) -> bool:
     """Find the song by name and save it as MP3. Tries YouTube first, then SoundCloud."""
     safe = re.sub(r'[\\/:*?"<>|]', "", query)[:90]
-    for prefix in ("scsearch1:", "ytsearch1:"):
+    for prefix, q in (("scsearch3:", query), ("ytsearch1:", query + " audio")):
         opts = {
             "outtmpl": str(folder / (safe + ".%(ext)s")),
             "format": "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio/best",
             "progress_hooks": [hook_for(folder)],
             "quiet": True, "no_warnings": True, "noplaylist": True,
+            "max_downloads": 1, "ignoreerrors": True,
             "socket_timeout": 20, "retries": 1, "extractor_retries": 1,
             "postprocessors": [
                 {"key": "FFmpegExtractAudio", "preferredcodec": "best"},
@@ -296,10 +302,10 @@ def search_audio(query: str, folder: Path) -> bool:
         before = len(collect_files(folder))
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
-                ydl.download([prefix + query + " audio"])
+                ydl.download([prefix + q])
         except Exception as e:
             log.info("search %s failed for %s: %s", prefix, query, e)
-            last_error[str(folder)] = str(e)
+            last_error[str(folder)] = (last_error.get(str(folder), "") + " | " + str(e))[-400:]
         if len(collect_files(folder)) > before:
             return True
     return False
@@ -426,17 +432,17 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
         bar = "▰" * (p // 10) + "▱" * (10 - p // 10)
         return t["going"].format(e=emoji, n=name, bar=bar, p=p, stage=stage)
 
-    status = await chat.send_message(view(t["st_find"], 5))
+    status = await chat.send_message(view(t["st_find"], 0))
 
     async def cheer():
         shown = None
         warm = 0
         while True:
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(1)
             real = progress.get(key, 0)
             if real == 0:
                 # Still looking: move the bar slowly so it never looks frozen
-                warm = min(30, warm + 4)
+                warm = min(30, warm + 3)
                 p, stage = warm, t["st_find"]
             else:
                 p, stage = max(warm, 30 + real * 65 // 100), t["st_down"]
@@ -460,8 +466,14 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
                 return
             ticker.cancel()
             if not files:
-                why = re.sub(r"\x1b\[[0-9;]*m", "", last_error.pop(str(folder), ""))[:180]
-                await status.edit_text(t["fail"] + (f"\n\n<code>{html_escape(why)}</code>" if why else ""), parse_mode="HTML")
+                why = re.sub(r"\x1b\[[0-9;]*m", "", last_error.pop(str(folder), ""))[:400]
+                log.info("FAILED %s :: %s", url, why)
+                await status.edit_text(t["fail"])
+                if OWNER_ID and why:
+                    try:
+                        await context_bot(update).send_message(OWNER_ID, f"⚠️ Failed: {url}\n\n{why}")
+                    except Exception:
+                        pass
                 return
             await status.edit_text(view(t["st_send"], 100))
             sent = await send_files(update, files, lang)
