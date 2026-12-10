@@ -108,6 +108,7 @@ T = {
         "got": "📦 Got it! Sending {k} file(s)...",
         "send_fail": "😵 Downloaded, but Telegram refused the upload. Try again.",
         "error": "🤕 Something broke. Send the link once more.",
+        "no_match": "🎵 I couldn't find this exact song in a free source, so I didn't send a wrong one. Try another song.",
         "timeout": "⏳ This one is taking too long, so I stopped it. Try again in a minute, or try 🎧 Audio only.",
         "busy": "✋ I'm still working on your last links. Send this one again when they're done.",
         "welcome": ("Hey there 👋\n\nI'm <b>All in One Tuned</b>.\nDrop any link here and get the file 🎁\n\n"
@@ -146,6 +147,7 @@ T = {
         "got": "📦 گرفتمش! دارم {k} تا فایل رو برات می‌فرستم...",
         "send_fail": "😵 دانلود شد ولی تلگرام موقع فرستادن قهر کرد. دوباره بفرست.",
         "error": "🤕 یه چیزی خراب شد. یه بار دیگه لینک رو بفرست.",
+        "no_match": "🎵 خود این آهنگ رو توی منابع آزاد پیدا نکردم، برای همین آهنگ اشتباه نفرستادم. یه آهنگ دیگه امتحان کن.",
         "timeout": "⏳ این یکی خیلی طول کشید و متوقفش کردم. یه دقیقه دیگه دوباره بفرست، یا 🎧 فقط صدا رو امتحان کن.",
         "busy": "✋ هنوز دارم لینک‌های قبلیت رو میارم. وقتی رسیدن، این یکی رو دوباره بفرست.",
         "welcome": ("سلام رفیق 👋\n\nمن <b>All in One Tuned</b> هستم.\nهر لینکی داری بنداز اینجا، فایلش رو تحویل بگیر 🎁\n\n"
@@ -264,8 +266,8 @@ def gallery_download(url: str, folder: Path) -> list[Path]:
     return collect_files(folder)
 
 
-def spotify_tracks(url: str) -> list[str]:
-    """Read song names from Spotify's public embed page. No account or API key needed."""
+def spotify_tracks(url: str) -> list[dict]:
+    """Read artist, title and length of each song from Spotify's public embed page."""
     import json, urllib.request
     m = re.search(r"(track|album|playlist)[/:]([A-Za-z0-9]+)", url)
     if not m:
@@ -280,57 +282,93 @@ def spotify_tracks(url: str) -> list[str]:
     if not data:
         return []
     ent = json.loads(data.group(1))["props"]["pageProps"]["state"]["data"]["entity"]
+    def secs(ms):
+        try:
+            return int(ms) / 1000 if ms else None
+        except Exception:
+            return None
     out = []
     if ent.get("trackList"):
         for t in ent["trackList"][:15]:
-            out.append(f"{t.get('subtitle', '')} - {t.get('title', '')}".strip(" -"))
+            out.append({"artist": t.get("subtitle", ""), "title": t.get("title", ""), "dur": secs(t.get("duration"))})
     else:
         artists = ", ".join(a.get("name", "") for a in ent.get("artists", []))
-        out.append(f"{artists} - {ent.get('name') or ent.get('title', '')}".strip(" -"))
-    return [x for x in out if x]
+        out.append({"artist": artists, "title": ent.get("name") or ent.get("title", ""), "dur": secs(ent.get("duration"))})
+    return [x for x in out if x["title"]]
 
 
-def search_audio(query: str, folder: Path) -> bool:
-    """Find the song by name and save it as MP3. Tries YouTube first, then SoundCloud."""
-    safe = re.sub(r'[\\/:*?"<>|]', "", query)[:90]
-    for prefix, q in (("scsearch3:", query), ("ytsearch1:", query + " audio")):
-        opts = {
-            "outtmpl": str(folder / (safe + ".%(ext)s")),
-            "format": "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio/best",
-            "progress_hooks": [hook_for(folder)],
-            "quiet": True, "no_warnings": True, "noplaylist": True,
-            "max_downloads": 1, "ignoreerrors": True,
-            "socket_timeout": 20, "retries": 1, "extractor_retries": 1,
-            "postprocessors": [
-                {"key": "FFmpegExtractAudio", "preferredcodec": "best"},
-            ],
-        }
-        if COOKIES_FILE and Path(COOKIES_FILE).exists():
-            opts["cookiefile"] = COOKIES_FILE
-        before = len(collect_files(folder))
+def _norm(x: str) -> str:
+    x = re.sub(r"\(.*?\)|\[.*?\]", " ", (x or "").lower())
+    return re.sub(r"[^\w\s]", " ", x).split() and " ".join(re.sub(r"[^\w\s]", " ", x).split())
+
+
+def _is_same_song(track: dict, entry: dict) -> bool:
+    """Only accept a result if the song name matches and the artist or the length matches too."""
+    from difflib import SequenceMatcher
+    want_title = _norm(track["title"])
+    want_artist = _norm(track["artist"].split(",")[0])
+    got = _norm(f'{entry.get("title", "")} {entry.get("uploader", "")} {entry.get("artist", "")} {entry.get("creator", "")}')
+    if not want_title or not got:
+        return False
+    raw = f'{entry.get("title", "")} {entry.get("uploader", "")}'.lower()
+    title_ok = want_title in got or SequenceMatcher(None, want_title, _norm(entry.get("title", ""))).ratio() > 0.75
+    by_artist = bool(want_artist) and want_artist in _norm(f'{entry.get("uploader", "")} {entry.get("artist", "")} {entry.get("creator", "")}')
+    artist_named = bool(want_artist) and want_artist in got
+    d1, d2 = track.get("dur"), entry.get("duration")
+    bad = any(w in raw for w in ("cover", "remix", "karaoke", "instrumental", "8d", "slowed", "sped up", "nightcore", "reverb", "lyrics video")) \
+        and not any(w in track["title"].lower() for w in ("remix", "cover", "instrumental"))
+    if not title_ok or bad or not artist_named:
+        return False
+    if d1 and d2:
+        return abs(d1 - d2) <= 5
+    return by_artist
+
+
+def search_audio(track: dict, folder: Path) -> bool:
+    """Find this exact song on SoundCloud or YouTube. If nothing matches well, download nothing."""
+    name = f'{track["artist"]} - {track["title"]}'.strip(" -")
+    safe = re.sub(r'[\\/:*?"<>|]', "", name)[:90]
+    base = {"quiet": True, "no_warnings": True, "socket_timeout": 20, "retries": 1,
+            "extractor_retries": 1, "ignoreerrors": True}
+    if COOKIES_FILE and Path(COOKIES_FILE).exists():
+        base["cookiefile"] = COOKIES_FILE
+    for prefix, q in (("scsearch5:", name), ("ytsearch5:", name)):
         try:
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                ydl.download([prefix + q])
+            with yt_dlp.YoutubeDL(dict(base, extract_flat="in_playlist")) as ydl:
+                res = ydl.extract_info(prefix + q, download=False) or {}
         except Exception as e:
-            log.info("search %s failed for %s: %s", prefix, query, e)
             last_error[str(folder)] = (last_error.get(str(folder), "") + " | " + str(e))[-400:]
-        if len(collect_files(folder)) > before:
-            return True
+            continue
+        for entry in (res.get("entries") or []):
+            if not entry or not _is_same_song(track, entry):
+                continue
+            link = entry.get("url") or entry.get("webpage_url")
+            opts = dict(base, outtmpl=str(folder / (safe + ".%(ext)s")),
+                        format="bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio/best",
+                        progress_hooks=[hook_for(folder)],
+                        postprocessors=[{"key": "FFmpegExtractAudio", "preferredcodec": "best"}])
+            before = len(collect_files(folder))
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    ydl.download([link])
+            except Exception as e:
+                last_error[str(folder)] = (last_error.get(str(folder), "") + " | " + str(e))[-400:]
+            if len(collect_files(folder)) > before:
+                return True
+    last_error[str(folder)] = "NO_MATCH " + last_error.get(str(folder), "")
     return False
 
 
 def spotify_download(url: str, folder: Path) -> list[Path]:
     try:
-        names = spotify_tracks(url)
+        tracks = spotify_tracks(url)
     except Exception as e:
         log.info("spotify read failed: %s", e)
         last_error[str(folder)] = "Spotify page: " + str(e)
-        names = []
-    if not names and str(folder) not in last_error:
-        last_error[str(folder)] = "Spotify page: no song names found"
-    log.info("spotify tracks: %s", names)
-    for name in names:
-        search_audio(name, folder)
+        tracks = []
+    log.info("spotify tracks: %s", tracks)
+    for tr in tracks:
+        search_audio(tr, folder)
     return collect_files(folder)
 
 
@@ -481,7 +519,7 @@ async def run_job(update: Update, url: str, mode: str, lang: str):
             if not files:
                 why = re.sub(r"\x1b\[[0-9;]*m", "", last_error.pop(str(folder), ""))[:400]
                 log.info("FAILED %s :: %s", url, why)
-                await status.edit_text(t["fail"])
+                await status.edit_text(t["no_match"] if why.startswith("NO_MATCH") else t["fail"])
                 if OWNER_ID and why:
                     try:
                         await context_bot(update).send_message(OWNER_ID, f"⚠️ Failed: {url}\n\n{why}")
