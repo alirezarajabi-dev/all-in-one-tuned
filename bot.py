@@ -285,6 +285,8 @@ async def run_job(update: Update, url: str, mode: str):
 # ---------- handlers ----------
 
 WELCOME = (
+    "Hey there 👋 I'm <b>All in One Tuned</b>.\n"
+    "Drop any link, get the file 🎁\n\n"
     "سلام رفیق 👋\n\n"
     "من <b>All in One Tuned</b> هستم.\n"
     "هر لینکی داری بنداز اینجا، فایلش رو تحویل بگیر 🎁\n\n"
@@ -386,10 +388,17 @@ async def post_init(app: Application):
         BotCommand("help", "راهنما"),
         BotCommand("about", "درباره‌ی ربات"),
     ])
-    await app.bot.set_my_short_description("هر لینکی بدی، فایلش رو میارم 🎁 از سری Tuned علیرضا رجبی")
+    await app.bot.set_my_short_description(
+        "Send any link, get the file 🎁 | هر لینکی بدی، فایلش رو میارم\nBy Alireza Rajabi | The Tuned Series"
+    )
     await app.bot.set_my_description(
-        "🎛 All in One Tuned\n\nلینک یوتیوب، اینستاگرام، تیک‌تاک، اسپاتیفای، ایکس، پینترست، "
-        "فیسبوک و ۱۸۰۰ سایت دیگه رو بفرست و فایلش رو بگیر.\n\nساخته‌ی علیرضا رجبی"
+        "🎛 All in One Tuned  |  The Tuned Series\n\n"
+        "▶️ YouTube  📸 Instagram  🎵 TikTok\n💚 Spotify  ✖️ X  📌 Pinterest  📘 Facebook\n"
+        "🌍 + 1800 more sites\n\n"
+        "🇬🇧 Send a link, get the video, photo or MP3.\n"
+        "🇮🇷 لینک بفرست، ویدیو، عکس یا آهنگش رو تحویل بگیر.\n\n"
+        "👇 Tap START / استارت رو بزن\n\n"
+        "Made by Alireza Rajabi · ساخته‌ی علیرضا رجبی"
     )
 
 
